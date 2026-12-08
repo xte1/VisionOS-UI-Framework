@@ -1,0 +1,50 @@
+name: Build SpatialGallery iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          cd Examples/SpatialGallery
+          xcodegen generate
+
+      - name: Build iOS Archive
+        run: |
+          xcodebuild \
+            -project Examples/SpatialGallery/SpatialGallery.xcodeproj \
+            -scheme SpatialGallery \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$GITHUB_WORKSPACE/build/SpatialGallery.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package IPA
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build/ipa/Payload"
+          APP_PATH=$(find "$GITHUB_WORKSPACE/build/SpatialGallery.xcarchive/Products/Applications" -name "*.app" -maxdepth 1 | head -n 1)
+          test -n "$APP_PATH"
+          cp -R "$APP_PATH" "$GITHUB_WORKSPACE/build/ipa/Payload/"
+          (cd "$GITHUB_WORKSPACE/build/ipa" && zip -qry "$GITHUB_WORKSPACE/SpatialGallery-iOS.ipa" Payload)
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpatialGallery-iOS-IPA
+          path: SpatialGallery-iOS.ipa
+          if-no-files-found: error
